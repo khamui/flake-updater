@@ -83,6 +83,16 @@ describe("report", () => {
     expect(e.text).toContain("Update rolled back (2026-11-25): nvim-startup-error neovim");
   });
 
+  it("says a boot-mode update is waiting for a reboot until the machine boots into it", () => {
+    const boot: SwitchRecord = { ...switched, mode: "boot", idleFallback: true };
+    const waiting = latestEvent({ lastRun: run }, boot, undefined, false)!;
+    expect(waiting.text).toMatch(/^Update ready \(2026-11-25\): applies on next reboot, generation 412 → 413 \(not idle within 24 h\)\n/);
+    const applied = latestEvent({ lastRun: run }, boot, undefined, true)!;
+    expect(applied.text).toMatch(/^System updated \(2026-11-25, applied on reboot\), generation 412 → 413\n/);
+    // a new key: the post-reboot report is shown once more
+    expect(applied.key).not.toBe(waiting.key);
+  });
+
   it("says which change a user's revert undid", () => {
     const rec: SwitchRecord = { ...switched, commit: "b".repeat(40), branch: "agent/revert-nvf-tailwind-2026-11", source: "user" };
     const e = latestEvent({ lastRun: run }, rec)!;

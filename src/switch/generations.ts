@@ -1,4 +1,4 @@
-import { lstat, readdir, readlink } from "node:fs/promises";
+import { lstat, readdir, readlink, realpath } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { capture, run } from "../nix/exec.js";
 
@@ -28,6 +28,15 @@ export async function listGenerations(profile: string): Promise<{ generations: G
     // no profile link
   }
   return { generations, current };
+}
+
+/** Whether the machine booted into system generation `n`: `/run/booted-system` is that generation's closure. */
+export async function bootedInto(n: number, profile = SYSTEM_PROFILE, booted = "/run/booted-system"): Promise<boolean> {
+  try {
+    return (await realpath(booted)) === (await realpath(`${profile}-${n}-link`));
+  } catch {
+    return false;
+  }
 }
 
 /** `7d` → milliseconds (nix only accepts days here). */

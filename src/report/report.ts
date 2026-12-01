@@ -64,13 +64,14 @@ function summaryLine(run: RunRecord): string {
   return parts.join(", ");
 }
 
-/** The report for a switch the switch service recorded for this run. */
-function switchReport(run: RunRecord | undefined, rec: SwitchRecord, handoffNote?: string): string {
+/** The report for a switch the switch service recorded for this run. `booted`: the machine runs `rec.to` since a reboot. */
+function switchReport(run: RunRecord | undefined, rec: SwitchRecord, handoffNote?: string, booted?: boolean): string {
   const head = (() => {
     const when = day(rec.at);
     if (rec.rolledBack) return `Update rolled back (${when}): ${rec.rolledBack.reason}\nGeneration ${rec.to} → ${rec.from}`;
     switch (rec.result) {
       case "switched":
+        if (rec.mode === "boot" && booted) return `System updated (${when}, applied on reboot), generation ${rec.from} → ${rec.to}`;
         return rec.mode === "boot"
           ? `Update ready (${when}): applies on next reboot, generation ${rec.from} → ${rec.to}${rec.idleFallback ? " (not idle within 24 h)" : ""}`
           : `System updated (${when}), generation ${rec.from} → ${rec.to}`;
@@ -108,8 +109,9 @@ export interface ReportEvent {
  * The latest event worth a report: a run waiting for the user's choice, a run
  * that ended without a switch, or what the switch service did with the run.
  * A green run whose switch hasn't happened yet has nothing to report.
+ * `booted`: a boot-mode switch's generation is the one the machine booted.
  */
-export function latestEvent(state: RunState, rec: SwitchRecord | undefined, handoffNote?: string): ReportEvent | undefined {
+export function latestEvent(state: RunState, rec: SwitchRecord | undefined, handoffNote?: string, booted?: boolean): ReportEvent | undefined {
   const events: (ReportEvent & { at: string })[] = [];
   if (state.pending) {
     events.push({
@@ -132,7 +134,10 @@ export function latestEvent(state: RunState, rec: SwitchRecord | undefined, hand
   if (rec && rec.result !== "dry-run") {
     const forRun = run?.commit === rec.commit ? run : undefined;
     const at = rec.rolledBack?.at ?? rec.at;
-    events.push({ at, key: `switch:${rec.at}${rec.rolledBack ? `:rollback:${rec.rolledBack.at}` : ""}`, text: switchReport(forRun, rec, handoffNote) });
+    // a new key once booted: the "applied" report is shown once after the reboot
+    const applied = rec.result === "switched" && rec.mode === "boot" && booted && !rec.rolledBack;
+    const key = `switch:${rec.at}${rec.rolledBack ? `:rollback:${rec.rolledBack.at}` : ""}${applied ? ":booted" : ""}`;
+    events.push({ at, key, text: switchReport(forRun, rec, handoffNote, booted) });
   }
   return events.sort((a, b) => a.at.localeCompare(b.at)).at(-1);
 }
