@@ -15,7 +15,7 @@ import { requestPath, superseded, updateRun, type SwitchRequest, type UpdateDeps
 import { DOC_HOSTS, githubRepos } from "../agent/hooks.js";
 import { fixLoop, runAgentSession } from "../agent/loop.js";
 import { captureKeepOld } from "../agent/keepold.js";
-import { SYSTEM_PROFILE, collectGarbage, listGenerations } from "../switch/generations.js";
+import { SYSTEM_PROFILE, bootedInto, collectGarbage, listGenerations } from "../switch/generations.js";
 import { USER_REQUEST_DIR, decideMode, realDeps, switchService } from "../switch/switch.js";
 import { prepareRevert } from "../revert/revert.js";
 import { parseNotes, readRevertRequest, removedFeature, upstreamRevertRun, writeRevertRequest } from "../revert/upstream.js";
@@ -251,7 +251,8 @@ async function main(argv: string[]): Promise<number> {
       const state = await new StateStore(agentState).load();
       if (state.pending?.since === helper.dismissedPending) delete state.pending;
       const rec = await readLastSwitch(switchState);
-      const event = latestEvent(state, rec, rec && helper.handoff?.commit === rec.commit ? helper.handoff.note : undefined);
+      const booted = rec?.mode === "boot" && rec.to !== undefined && (await bootedInto(rec.to));
+      const event = latestEvent(state, rec, rec && helper.handoff?.commit === rec.commit ? helper.handoff.note : undefined, booted);
       const seenFile = join(defaultStateDir(), "report-seen");
       // every key shown, newest last: dismissing a newer event must not bring an older report back
       const seen = (await readFile(seenFile, "utf8").catch(() => "")).split("\n").filter(Boolean);

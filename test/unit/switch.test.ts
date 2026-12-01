@@ -3,7 +3,7 @@ import { access, lutimes, mkdir, mkdtemp, readFile, symlink, writeFile } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { findProfiles, listGenerations, parseAge, selectForDeletion } from "../../src/switch/generations.js";
+import { bootedInto, findProfiles, listGenerations, parseAge, selectForDeletion } from "../../src/switch/generations.js";
 import { decideMode, readRequest, switchCommit, switchService, type SwitchDeps } from "../../src/switch/switch.js";
 import { requestPath } from "../../src/run/update.js";
 import { DEFAULTS, type AgentConfig } from "../../src/run/config.js";
@@ -45,6 +45,20 @@ describe("retention", () => {
     expect(generations.map((g) => g.number)).toEqual([1, 2, 3]);
     expect(current).toBe(2);
     expect(await findProfiles(dir)).toEqual([join(dir, "per-user", "root", "profile"), join(dir, "system")]);
+  });
+
+  it("knows which generation the machine booted", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "booted-"));
+    for (const n of [103, 104]) {
+      await mkdir(join(dir, `closure-${n}`));
+      await symlink(join(dir, `closure-${n}`), join(dir, `system-${n}-link`));
+    }
+    await symlink(join(dir, "closure-104"), join(dir, "booted-system"));
+    expect(await bootedInto(104, join(dir, "system"), join(dir, "booted-system"))).toBe(true);
+    expect(await bootedInto(103, join(dir, "system"), join(dir, "booted-system"))).toBe(false);
+    // generation gone or no booted-system: not booted
+    expect(await bootedInto(105, join(dir, "system"), join(dir, "booted-system"))).toBe(false);
+    expect(await bootedInto(104, join(dir, "system"), join(dir, "missing"))).toBe(false);
   });
 });
 
