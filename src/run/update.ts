@@ -7,6 +7,7 @@ import { probeAll, probeFailures, snapshotSystem, type ProbeRun } from "../probe
 import { upstreamT1, type T1Snapshot } from "../probes/t1.js";
 import { changesEntry, prependEntry, runUpstream } from "../report/report.js";
 import { upstreamNotes, upstreamNotesPath } from "../report/upstream.js";
+import { inputChanges, packageChanges, type InputChange, type PackageChange } from "../report/versions.js";
 import type { AgentConfig } from "./config.js";
 import type { FixOutcome, Verification } from "../agent/loop.js";
 import { parseLog, trailerProblems, type ChangeCommit } from "../agent/trailers.js";
@@ -23,6 +24,10 @@ export interface RunRecord {
   commit?: string;
   toplevel?: string;
   updatedInputs?: string[];
+  /** Inputs the final lock moved, with their old and new revisions. */
+  inputChanges?: InputChange[];
+  /** Installed packages whose version changed between the old system and the final build. */
+  packageChanges?: PackageChange[];
   failures?: number;
   detail?: string;
   lockCommit?: string;
@@ -316,6 +321,9 @@ export async function updateRun(cfg: AgentConfig, stateDir: string, deps: Update
     const upstreamFiles = files.map((c) => `- ${c.kind} ${c.subject}`);
     const diffs = new Map(files.map((c) => [`${c.kind} ${c.subject}`, c.detail]));
 
+    const movedInputs = inputChanges(await git.run("show", `${base}:flake.lock`), await readFile(join(dir, "flake.lock"), "utf8"));
+    const packages = probed ? packageChanges(probed.t0) : [];
+
     const record: RunRecord = {
       at,
       status,
@@ -324,6 +332,8 @@ export async function updateRun(cfg: AgentConfig, stateDir: string, deps: Update
       lockCommit,
       ...(toplevel ? { toplevel } : {}),
       updatedInputs: inputs,
+      inputChanges: movedInputs,
+      ...(packages.length ? { packageChanges: packages } : {}),
       failures: failing,
       changes: changes.map((c) => ({ sha: c.sha, subject: c.subject, id: c.trailers["Change-Id"], class: c.trailers["Change-Class"] })),
       ...(detail ? { detail } : {}),

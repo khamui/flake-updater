@@ -2,6 +2,7 @@ import type { RunState } from "../preflight/state.js";
 import type { RunRecord } from "../run/update.js";
 import type { SwitchRecord } from "../switch/switch.js";
 import { upstreamFindings } from "./upstream.js";
+import { packageLine, packageText } from "./versions.js";
 
 /** The retry/skip choice after a failed preflight or an interrupted run. */
 export const CHOICE = "Retry now: `flake-agent retry`   Next cycle (default): `flake-agent skip`";
@@ -31,13 +32,16 @@ export function changeLines(run: RunRecord): ChangeLine[] {
 /** A run's upstream-only findings with their ids. */
 export const runUpstream = (run: RunRecord) => upstreamFindings([...(run.behaviourChanges ?? []), ...(run.upstreamFiles ?? [])], run.at);
 
-/** Upstream-only findings, capped: they are often a long list of removed binaries. */
-function upstreamLines(run: RunRecord, max = 5): string[] {
-  const all = runUpstream(run);
+/** Every upstream-only finding. */
+function upstreamLines(run: RunRecord): string[] {
+  return runUpstream(run).map((f) => `  ⚠ upstream: ${f.finding}  (${f.id})`);
+}
+
+/** Every installed package whose version changed: name and versions only. */
+export function versionLines(run: RunRecord): string[] {
+  const all = run.packageChanges ?? [];
   if (all.length === 0) return [];
-  const shown = all.slice(0, max).map((f) => `  ⚠ upstream: ${f.finding}  (${f.id})`);
-  if (all.length > max) shown.push(`  … ${all.length - max} more upstream changes: flake-agent status`);
-  return shown;
+  return ["", "  Versions:", ...all.map((p) => `    ${packageLine(p)}`)];
 }
 
 function body(run: RunRecord): string[] {
@@ -45,6 +49,7 @@ function body(run: RunRecord): string[] {
   const width = Math.max(0, ...lines.map((l) => l.id.length));
   const out = lines.map((l) => `  ${l.mark} ${l.id.padEnd(width)}  ${l.text}`);
   out.push(...upstreamLines(run));
+  out.push(...versionLines(run));
   const behaviour = lines.find((l) => l.mark === "⚠");
   const upstream = runUpstream(run)[0];
   if (behaviour) {
@@ -57,9 +62,12 @@ function body(run: RunRecord): string[] {
 
 const day = (iso: string) => iso.slice(0, 10);
 
+/** The inputs the run moved; runs recorded before that was tracked list every input tried. */
+export const changedInputs = (run: RunRecord): string[] => run.inputChanges?.map((c) => c.input) ?? run.updatedInputs ?? [];
+
 function summaryLine(run: RunRecord): string {
   const configChanges = changeLines(run).filter((l) => l.mark !== "⏸").length;
-  const parts = [`inputs: ${(run.updatedInputs ?? []).join(", ") || "none"}`, `${configChanges} config change${configChanges === 1 ? "" : "s"}`];
+  const parts = [`inputs: ${changedInputs(run).join(", ") || "none"}`,`${configChanges} config change${configChanges === 1 ? "" : "s"}`];
   if (run.pinned?.length) parts.push(`kept back: ${run.pinned.join(", ")}`);
   return parts.join(", ");
 }
@@ -150,6 +158,8 @@ export function changesEntry(run: RunRecord): string {
     ...runUpstream(run).map((f) => `- ⚠ upstream \`${f.id}\` ${f.finding}`),
   ];
   if (items.length) lines.push("", ...items);
+  const packages = run.packageChanges ?? [];
+  if (packages.length) lines.push("", "Versions:", "", ...packages.map((p) => `- ${packageText(p)}`));
   if (run.detail) lines.push("", `> ${run.detail.split("\n")[0]!.trim()}`);
   return lines.join("\n") + "\n";
 }

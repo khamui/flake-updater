@@ -276,16 +276,22 @@ Where it appears:
 - The first interactive shell after the event prints it, then marks it read. Injected by the module via `programs.zsh.interactiveShellInit` (and bash), not by editing my dotfiles.
 - A desktop notification via the user helper (`notify-send`, actions where useful): "System updated, 2 changes", "Update needs you", "Update skipped — quota exhausted [Retry now] [Next cycle]".
 - Full history in `.flake-agent/CHANGES.md`, newest first.
+- The report lists every change in full, with no "… more" cap: only the inputs that moved, and every installed package whose version changed (name and versions; no store paths or revs). `status` adds each moved input's old → new rev and date.
 
 Example:
 
 ```text
 System updated (2026-11-25), generation 412 → 413
-214 packages changed, 3 config changes
+inputs: nixpkgs, nvf, 3 config changes
 
   ⚠ nvf-tailwind-2026-11    tailwind language support removed upstream
   ✓ nvf-ts-rename-2026-11   languages.ts → languages.typescript, no behaviour change
   ⛔ tsls-hash-2026-11       needs review: outputHash override (guard: hash change)
+
+  Versions:
+    + bat 0.25
+      neovim 0.11.4 → 0.11.5
+      tmux 3.5a → 3.6
 
   Details:  flake-agent show nvf-tailwind-2026-11
   Undo:     flake-agent revert nvf-tailwind-2026-11
