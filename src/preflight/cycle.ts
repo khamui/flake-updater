@@ -1,4 +1,5 @@
 import { CHOICE, changeLines, runUpstream } from "../report/report.js";
+import { packageLine } from "../report/versions.js";
 import type { SwitchRecord } from "../switch/switch.js";
 import { DAY_MS, nextRunLine } from "./schedule.js";
 import type { StateStore } from "./state.js";
@@ -81,6 +82,15 @@ export async function status(state: StateStore, out: (text: string) => void, ext
     out(`Last run: ${r.status} (${r.at})${r.branch ? ` ${r.branch}` : ""}${r.commit ? ` ${r.commit.slice(0, 12)}` : ""}${r.detail ? ` — ${r.detail}` : ""}\n`);
     for (const l of changeLines(r)) out(`  ${l.mark} ${l.id}  ${l.text}\n`);
     for (const f of runUpstream(r)) out(`  ⚠ upstream ${f.id}  ${f.finding}\n`);
+    if (r.inputChanges?.length) {
+      out("  Inputs:\n");
+      const width = Math.max(...r.inputChanges.map((c) => c.input.length));
+      for (const c of r.inputChanges) out(`    ${c.input.padEnd(width)}  ${c.from} → ${c.to}${c.date ? `  (${c.date})` : ""}\n`);
+    }
+    if (r.packageChanges?.length) {
+      out("  Versions:\n");
+      for (const p of r.packageChanges) out(`    ${packageLine(p)}\n`);
+    }
   }
   const sw = extras.lastSwitch;
   if (sw) {
